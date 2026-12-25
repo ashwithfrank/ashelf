@@ -9,3 +9,5 @@ String formatSize(int bytes) {
   }
   return '${v.toStringAsFixed(i == 0 ? 0 : 1)} ${units[i]}';
 }
+
+String countFiles(int n) => '$n ${n == 1 ? 'file' : 'files'}';

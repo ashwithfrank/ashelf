@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'theme.dart';
+
 /// User preferences, saved on the device.
 class Settings extends ChangeNotifier {
   Settings._();
   static final instance = Settings._();
 
+  /// Highlight colours, matching the website's palette.
   static const accents = <Color>[
-    Color(0xFF8A6A3D), // brown (default)
-    Color(0xFF2A8C50), // green
-    Color(0xFF3B6FD4), // blue
-    Color(0xFF8E4FC8), // purple
-    Color(0xFFC2543C), // red
-    Color(0xFF1F8A8A), // teal
+    kMustard, // default
+    kSky,
+    kMint,
+    kPink,
+    kLilac,
+    Color(0xFFFF9F68), // orange
   ];
 
   late SharedPreferences _p;

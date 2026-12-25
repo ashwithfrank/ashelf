@@ -3,13 +3,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pdfx/pdfx.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/settings.dart';
+import '../core/theme.dart';
 import '../data/library_repo.dart';
 import '../data/models.dart';
 import 'item_tile.dart';
 import 'message.dart';
+import 'neo.dart';
 
 /// In-app viewer for PDFs and images. Reads the saved copy when there is
 /// one, otherwise streams the file live.
@@ -71,49 +72,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
     }
   }
 
-  Future<void> _saveOffline() async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await _repo.download(_item);
-      messenger.showSnackBar(const SnackBar(content: Text('Saved for offline reading.')));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text("Couldn't save the file. Check your connection and try again.")));
-    }
-  }
-
-  Widget _downloadButton() {
-    return ListenableBuilder(
-      listenable: _repo,
-      builder: (context, _) {
-        final p = _repo.progress[_item.path];
-        if (p != null) {
-          return Padding(
-            padding: const EdgeInsets.all(14),
-            child: SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(value: p, strokeWidth: 2.5),
-            ),
-          );
-        }
-        if (_repo.isDownloaded(_item)) {
-          return IconButton(
-            icon: const Icon(Icons.download_done_rounded),
-            tooltip: 'Saved for offline',
-            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Already saved for offline reading.'))),
-          );
-        }
-        return IconButton(
-          icon: const Icon(Icons.download_for_offline_outlined),
-          tooltip: 'Save for offline',
-          onPressed: _saveOffline,
-        );
-      },
-    );
-  }
-
   Widget _body() {
     if (_item.type == 'image') {
       final img = _repo.isDownloaded(_item)
@@ -165,19 +123,15 @@ class _ViewerScreenState extends State<ViewerScreen> {
             left: 0,
             right: 0,
             child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.black.withAlpha(170),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: _pdf!.pageListenable,
-                    builder: (_, page, __) => Text(
-                      '$page / ${_pdf!.pagesCount ?? ''}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
+              child: NeoBox(
+                radius: 20,
+                offset: 2,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _pdf!.pageListenable,
+                  builder: (context, page, _) => Text(
+                    '$page / ${_pdf!.pagesCount ?? ''}',
+                    style: body(14, context.neo.line, FontWeight.w700),
                   ),
                 ),
               ),
@@ -189,30 +143,54 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final n = context.neo;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          if (_item.type == 'pdf')
-            IconButton(
-              icon: Icon(_night ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-              tooltip: _night ? 'Light pages' : 'Dark pages',
-              onPressed: () => setState(() => _night = !_night),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 14, 12),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: n.line, width: 2.5)),
+              ),
+              child: Row(
+                children: [
+                  NeoIconButton(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Back',
+                    onTap: () => Navigator.maybePop(context),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(_item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: body(16, n.line, FontWeight.w700)),
+                  ),
+                  if (_item.type == 'pdf') ...[
+                    const SizedBox(width: 8),
+                    NeoIconButton(
+                      icon: _night ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                      tooltip: _night ? 'Light pages' : 'Dark pages',
+                      active: _night,
+                      onTap: () => setState(() => _night = !_night),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  DownloadButton(item: _item),
+                  const SizedBox(width: 8),
+                  NeoIconButton(
+                    icon: Icons.more_vert,
+                    tooltip: 'More',
+                    onTap: () => showFileMenu(context, _item),
+                  ),
+                ],
+              ),
             ),
-          _downloadButton(),
-          PopupMenuButton<String>(
-            onSelected: (v) {
-              if (v == 'external') openExternal(context, _item);
-              if (v == 'share') Share.share('${_item.title}\n${_item.url}');
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'external', child: Text('Open in another app')),
-              PopupMenuItem(value: 'share', child: Text('Share link')),
-            ],
-          ),
-        ],
+            Expanded(child: _body()),
+          ],
+        ),
       ),
-      body: _body(),
     );
   }
 }

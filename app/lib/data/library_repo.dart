@@ -68,31 +68,79 @@ class LibraryRepo extends ChangeNotifier {
     notifyListeners();
   }
 
+  Set<String> _bulkDates = {};
+
   void _parse(String body) {
     items = (jsonDecode(body) as List)
         .map((e) => LibItem.fromJson(e as Map<String, dynamic>))
         .toList();
+    final dates = <String, int>{};
+    var total = 0;
+    for (final i in items) {
+      if (i.isFolder) continue;
+      total++;
+      final m = i.modified;
+      if (m != null) dates[m] = (dates[m] ?? 0) + 1;
+    }
+    // The initial bulk upload should not show up as "New".
+    _bulkDates =
+        dates.entries.where((e) => e.value > total / 2).map((e) => e.key).toSet();
+  }
+
+  bool isNew(LibItem i) {
+    final m = i.modified;
+    if (m == null || _bulkDates.contains(m)) return false;
+    final date = DateTime.tryParse(m);
+    return date != null && DateTime.now().difference(date).inDays < 14;
+  }
+
+  /// Compares names so that "Unit 2" sorts before "Unit 10".
+  static int _natural(String a, String b) {
+    final re = RegExp(r'\d+|\D+');
+    final x = re.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
+    final y = re.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
+    for (var i = 0; i < x.length && i < y.length; i++) {
+      final n = int.tryParse(x[i]), m = int.tryParse(y[i]);
+      final c = n != null && m != null ? n.compareTo(m) : x[i].compareTo(y[i]);
+      if (c != 0) return c;
+    }
+    return x.length.compareTo(y.length);
   }
 
   List<LibItem> children(String path) {
     final list = items.where((i) => i.parent == path).toList();
+    final year = RegExp(r'^\d{4}-\d{2}$');
     list.sort((a, b) {
       if (a.isFolder != b.isFolder) return a.isFolder ? -1 : 1;
-      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      // Newest academic year first.
+      if (year.hasMatch(a.name) && year.hasMatch(b.name)) {
+        return b.name.compareTo(a.name);
+      }
+      return _natural(a.title, b.title);
     });
     return list;
   }
 
+  List<String> subfolderNames(String path) =>
+      children(path).where((i) => i.isFolder).map((i) => i.name).toList();
+
+  /// Every word of [q] must appear in the title, path or type.
   List<LibItem> search(String q) {
-    final s = q.trim().toLowerCase();
-    if (s.isEmpty) return [];
-    return items
-        .where((i) =>
-            !i.isFolder &&
-            (i.title.toLowerCase().contains(s) ||
-                i.path.toLowerCase().contains(s)))
-        .take(100)
+    final words = q
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
         .toList();
+    if (words.isEmpty) return [];
+    final hits = items.where((i) {
+      if (i.isFolder) return false;
+      final text =
+          '${i.title} ${i.path} ${i.category.replaceAll('_', ' ')}'.toLowerCase();
+      return words.every((w) => text.contains(w));
+    }).toList();
+    hits.sort((a, b) => _natural(a.title, b.title));
+    return hits;
   }
 
   List<LibItem> saved() => items
