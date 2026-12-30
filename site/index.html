@@ -268,6 +268,10 @@ function render(keep){
 
 /* ---------- viewer ---------- */
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
+// True on desktop browsers with a built-in PDF viewer (phones and iPads are excluded).
+const nativePdf=()=>navigator.pdfViewerEnabled===true
+  &&!/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
+  &&!(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 function openViewer(f){
   if(!f)return;
   cur=f;store.set('recent',[f.path,...store.get('recent',[]).filter(x=>x!==f.path)].slice(0,5));
@@ -275,8 +279,13 @@ function openViewer(f){
   $('#vtitle').textContent=title;$('#vdl').href=f.dlUrl;$('#vdl').download=f.name;$('#vext').href=f.url;
   if(f.type==='image')b.innerHTML=`<img src="${esc(f.url)}" alt="${esc(title)}">`;
   else if(f.type==='pdf'||f.type==='doc'){
-    b.innerHTML=`<p class="vload">Opening file…</p><iframe title="${esc(title)}" src="https://docs.google.com/viewer?url=${encodeURIComponent(f.url)}&embedded=true"></iframe>`;
-    b.querySelector('iframe').onload=()=>b.querySelector('.vload')?.remove();
+    // Desktop browsers show PDFs themselves. Google's viewer is only for phones
+    // (and non-PDF documents): on desktop it often fails or downloads a "viewer" file.
+    const src=f.type==='pdf'&&nativePdf()?f.url:`https://docs.google.com/viewer?url=${encodeURIComponent(f.url)}&embedded=true`;
+    b.innerHTML=`<p class="vload">Opening file…</p><iframe title="${esc(title)}" src="${esc(src)}"></iframe>`;
+    const frame=b.querySelector('iframe');
+    frame.style.position='absolute'; // sits above the loading text
+    frame.onload=()=>b.querySelector('.vload')?.remove();
   }else b.innerHTML=`<div class="msg"><p>This file type can’t be previewed here.</p><a class="btn" href="${esc(f.dlUrl)}">Download file</a></div>`;
   $('#viewer').hidden=false;document.body.style.overflow='hidden';history.pushState({v:1},'');
   $('#vclose').focus();
